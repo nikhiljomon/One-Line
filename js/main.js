@@ -6,6 +6,8 @@ const GALLERY_KEY = "draw-with-one-line:gallery:v1";
 const MAX_GALLERY_ITEMS = 50;
 const DRAW_TIME_SECONDS = 60;
 const MAX_GUESSES = 3;
+const MAX_REDRAWS = 2;
+const REDRAW_PENALTY_STEP = 0.25;
 
 const ACTIVE_GAME_SCREENS = new Set([
   "passDraw",
@@ -47,6 +49,7 @@ const els = {
   btnClearGalleryYes: document.getElementById("btn-clear-gallery-yes"),
   btnClearGalleryNo: document.getElementById("btn-clear-gallery-no"),
   passDrawHeading: document.getElementById("pass-draw-heading"),
+  passDrawNote: document.getElementById("pass-draw-note"),
   btnReadyDraw: document.getElementById("btn-ready-draw"),
   wordHeading: document.getElementById("word-heading"),
   wordDifficulty: document.getElementById("word-difficulty"),
@@ -71,9 +74,11 @@ const els = {
   btnSubmitGuess: document.getElementById("btn-submit-guess"),
   guessFeedback: document.getElementById("guess-feedback"),
   wrongGuesses: document.getElementById("wrong-guesses"),
+  btnRedraw: document.getElementById("btn-redraw"),
   resultOutcome: document.getElementById("result-outcome"),
   resultHeading: document.getElementById("result-heading"),
   resultPoints: document.getElementById("result-points"),
+  resultRedrawNote: document.getElementById("result-redraw-note"),
   resultCanvas: document.getElementById("result-canvas"),
   resultScoreboard: document.getElementById("result-scoreboard"),
   btnNextRound: document.getElementById("btn-next-round"),
@@ -120,6 +125,8 @@ const state = {
   strokePoints: [],
   strokeLocked: false,
   wrongGuesses: [],
+  redrawsUsed: 0,
+  isRedraw: false,
   wordRevealed: false,
   activeScreen: "home",
   pausedFromScreen: null,
@@ -166,6 +173,9 @@ function loadScoreboard() {
     }
     const clean = {};
     for (const [key, entry] of Object.entries(parsed)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") {
+        continue;
+      }
       if (entry && typeof entry.name === "string" && Number.isFinite(entry.score)) {
         clean[key] = { name: entry.name, score: entry.score };
       }
@@ -243,8 +253,11 @@ function saveGallery() {
     try {
       localStorage.setItem(GALLERY_KEY, JSON.stringify(items));
       return;
-    } catch {
-      if (items.length === 0) {
+    } catch (error) {
+      const isQuotaError =
+        error?.name === "QuotaExceededError" ||
+        error?.name === "NS_ERROR_DOM_QUOTA_REACHED";
+      if (!isQuotaError || items.length === 0) {
         return;
       }
       items = items.slice(0, items.length - 1);
@@ -722,6 +735,8 @@ function beginRound() {
   state.discardedOnPause = false;
   state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
   state.wrongGuesses = [];
+  state.redrawsUsed = 0;
+  state.isRedraw = false;
   const chosen = deck.nextWord(state.difficulty);
   state.currentWord = chosen.word;
   state.currentDifficulty = chosen.difficulty;
@@ -730,6 +745,33 @@ function beginRound() {
   const levelLabel = DIFFICULTY_META[state.currentDifficulty].label;
   els.wordDifficulty.textContent = levelLabel;
   els.guessDifficulty.textContent = levelLabel;
+  els.passDrawNote.textContent = "You are drawing this round.";
+  showScreen("passDraw", els.passDrawHeading);
+}
+
+function updateRedrawButton() {
+  const left = Math.max(0, MAX_REDRAWS - state.redrawsUsed);
+  if (left === 0) {
+    els.btnRedraw.textContent = "No redraws left";
+    els.btnRedraw.disabled = true;
+  } else {
+    const label = left === 1 ? "1 left" : `${left} left`;
+    els.btnRedraw.textContent = `Ask for redraw (${label}, -25% points)`;
+    els.btnRedraw.disabled = false;
+  }
+}
+
+function requestRedraw() {
+  if (state.activeScreen !== "guess" || state.redrawsUsed >= MAX_REDRAWS) {
+    return;
+  }
+  state.redrawsUsed += 1;
+  state.isRedraw = true;
+  state.strokePoints = [];
+  state.strokeLocked = false;
+  state.discardedOnPause = false;
+  state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
+  els.passDrawNote.textContent = "Redraw requested. Draw the same word again.";
   showScreen("passDraw", els.passDrawHeading);
 }
 
@@ -741,7 +783,12 @@ function enterDrawScreen() {
   drawCanvas.clear();
   drawCanvas.setEnabled(true);
   els.btnFinishDraw.disabled = true;
-  setDrawStatus("Press and drag to draw. Lift to lock.", false);
+  setDrawStatus(
+    state.isRedraw
+      ? "Redraw: press and drag to draw. Lift to lock."
+      : "Press and drag to draw. Lift to lock.",
+    false,
+  );
   startTimer(DRAW_TIME_SECONDS * 1000);
 }
 
@@ -770,6 +817,7 @@ function enterGuessScreen() {
   els.guessFeedback.classList.remove("error");
   updateGuessCount();
   renderWrongGuesses();
+  updateRedrawButton();
 
   if (state.strokePoints.length < 2) {
     guessCanvas.clear();
@@ -795,7 +843,9 @@ function showResult(wasGuessed) {
 
   if (wasGuessed) {
     const attemptIndex = state.wrongGuesses.length;
-    const guesserPts = meta.guesserPoints[attemptIndex];
+    const baseGuesserPts = meta.guesserPoints[attemptIndex];
+    const multiplier = 1 - REDRAW_PENALTY_STEP * state.redrawsUsed;
+    const guesserPts = Math.max(1, Math.round(baseGuesserPts * multiplier));
     const drawerPts = meta.drawerPoints[attemptIndex];
     addPoints(guesser, guesserPts);
     addPoints(drawer, drawerPts);
@@ -805,6 +855,17 @@ function showResult(wasGuessed) {
     pointsSummary = `${guesser} +${guesserPts} pts, ${drawer} +${drawerPts} pts`;
   } else {
     outcomeLabel = "Out of guesses";
+  }
+
+  if (state.redrawsUsed > 0) {
+    const penaltyPct = state.redrawsUsed * 25;
+    const redrawLabel = state.redrawsUsed === 1 ? "redraw" : "redraws";
+    els.resultRedrawNote.textContent = wasGuessed
+      ? `${state.redrawsUsed} ${redrawLabel} used: guesser points -${penaltyPct}%. Drawer points unchanged.`
+      : `${state.redrawsUsed} ${redrawLabel} used (-${penaltyPct}% guesser penalty).`;
+    els.resultRedrawNote.hidden = false;
+  } else {
+    els.resultRedrawNote.hidden = true;
   }
 
   state.completedRounds += 1;
@@ -1064,6 +1125,7 @@ function init() {
     }
   });
   els.guessForm.addEventListener("submit", handleGuessSubmit);
+  els.btnRedraw.addEventListener("click", requestRedraw);
   els.btnNextRound.addEventListener("click", () => {
     state.drawerIndex = 1 - state.drawerIndex;
     beginRound();

@@ -33,7 +33,7 @@ No build step or dependencies are required.
 1. Enter both player names and pick a difficulty (Mixed, Easy, Medium, or Hard).
 2. Pass the device to the drawer. Hold the **Hold to reveal word** button (or hold `Space`/`Enter`) to peek at the secret word.
 3. Draw the word in one stroke before the 60-second timer ends. Lifting your finger or mouse locks the line. Strokes shorter than 30px count as accidental taps and let you try again.
-4. Pass the device to the guesser. Watch the animated replay and enter up to three guesses (case and extra spaces are ignored).
+4. Pass the device to the guesser. Watch the animated replay and enter up to three guesses (case and extra spaces are ignored). The guesser can ask for up to 2 redraws per round; each redraw reduces only the guesser's points for that round by 25% (minimum 1 point on a correct guess), and used guesses still count.
 5. Use the small **Pause** and **Finish** buttons in the header to pause (stops the timer and hides the word/canvas; also pauses automatically if the tab is hidden) or end the game and see final scores and the winner.
 6. Completed rounds are saved as stroke points in `localStorage` and appear in the **Gallery** on the home screen (latest 50 drawings). Tap any card to open a larger replay view. Starting a new game resets scores and rounds while keeping the gallery.
 

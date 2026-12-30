@@ -443,6 +443,10 @@ input[type="text"]:focus {
   max-width: 240px;
 }
 
+#screen-guess .canvas-frame {
+  max-width: min(100%, 480px, 50dvh);
+}
+
 .drawing-canvas {
   display: block;
   width: 100%;
@@ -476,6 +480,11 @@ input[type="text"]:focus {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: var(--space-1);
+}
+
+.redraw-btn {
+  width: 100%;
+  font-size: 0.9rem;
 }
 
 .inline-message {
