@@ -121,6 +121,10 @@
           <p class="body-muted small-text">Release to hide it again. Works with touch, mouse, or Space.</p>
 
           <button type="button" id="btn-go-draw" class="btn btn-primary btn-large">Start drawing</button>
+
+          <div class="drawer-secondary-actions">
+            <button type="button" id="btn-change-word-word" class="btn btn-secondary drawer-action-btn">Change word (2 left, -25%)</button>
+          </div>
         </div>
       </section>
 
@@ -143,6 +147,11 @@
 
           <div class="action-row">
             <button type="button" id="btn-finish-draw" class="btn btn-primary btn-large" disabled><span>Pass to <span data-guesser-name>Player 2</span></span></button>
+          </div>
+
+          <div class="drawer-secondary-actions drawer-secondary-grid">
+            <button type="button" id="btn-drawer-redraw" class="btn btn-secondary drawer-action-btn" disabled>Redraw (2 left, -25%)</button>
+            <button type="button" id="btn-change-word-draw" class="btn btn-secondary drawer-action-btn">Change word (2 left, -25%)</button>
           </div>
         </div>
       </section>
@@ -195,6 +204,7 @@
             <h2 id="result-heading" class="word-reveal-heading" tabindex="-1">Word</h2>
             <p id="result-points" class="points-summary">+0 points</p>
             <p id="result-redraw-note" class="body-muted small-text" hidden></p>
+            <p id="result-drawer-penalty" class="body-muted small-text" hidden></p>
             <div class="canvas-frame canvas-frame-small">
               <canvas id="result-canvas" class="drawing-canvas readonly" aria-label="Final drawing"></canvas>
             </div>

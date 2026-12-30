@@ -7,7 +7,10 @@ const MAX_GALLERY_ITEMS = 50;
 const DRAW_TIME_SECONDS = 60;
 const MAX_GUESSES = 3;
 const MAX_REDRAWS = 2;
+const MAX_WORD_CHANGES = 2;
+const MAX_DRAWER_REDRAWS = 2;
 const REDRAW_PENALTY_STEP = 0.25;
+const DRAWER_PENALTY_STEP = 0.25;
 
 const ACTIVE_GAME_SCREENS = new Set([
   "passDraw",
@@ -57,11 +60,14 @@ const els = {
   secretWordText: document.getElementById("secret-word-text"),
   btnHoldWord: document.getElementById("btn-hold-word"),
   btnGoDraw: document.getElementById("btn-go-draw"),
+  btnChangeWordFromWord: document.getElementById("btn-change-word-word"),
   drawHeading: document.getElementById("draw-heading"),
   drawTimer: document.getElementById("draw-timer"),
   drawCanvas: document.getElementById("draw-canvas"),
   drawStatus: document.getElementById("draw-status"),
   btnFinishDraw: document.getElementById("btn-finish-draw"),
+  btnDrawerRedraw: document.getElementById("btn-drawer-redraw"),
+  btnChangeWordFromDraw: document.getElementById("btn-change-word-draw"),
   passGuessHeading: document.getElementById("pass-guess-heading"),
   btnReadyGuess: document.getElementById("btn-ready-guess"),
   guessHeading: document.getElementById("guess-heading"),
@@ -79,6 +85,7 @@ const els = {
   resultHeading: document.getElementById("result-heading"),
   resultPoints: document.getElementById("result-points"),
   resultRedrawNote: document.getElementById("result-redraw-note"),
+  resultDrawerPenalty: document.getElementById("result-drawer-penalty"),
   resultCanvas: document.getElementById("result-canvas"),
   resultScoreboard: document.getElementById("result-scoreboard"),
   btnNextRound: document.getElementById("btn-next-round"),
@@ -126,6 +133,9 @@ const state = {
   strokeLocked: false,
   wrongGuesses: [],
   redrawsUsed: 0,
+  wordChangesUsed: 0,
+  drawerRedrawsUsed: 0,
+  guesserHasSeenDrawing: false,
   isRedraw: false,
   wordRevealed: false,
   activeScreen: "home",
@@ -572,6 +582,7 @@ function handleTimeUp() {
     state.strokePoints = [];
     state.strokeLocked = true;
     els.btnFinishDraw.disabled = false;
+    updateDrawerActionButtons();
     setDrawStatus("Time is up. No line was drawn.", true);
   }
 }
@@ -605,6 +616,7 @@ function finishStroke(points, message) {
   state.strokeLocked = true;
   drawCanvas.setEnabled(false);
   els.btnFinishDraw.disabled = false;
+  updateDrawerActionButtons();
   setDrawStatus(message, false);
 }
 
@@ -674,6 +686,7 @@ function resumeGame() {
       }
       startTimer(state.timerRemainingMs);
     }
+    updateDrawerActionButtons();
     els.drawHeading.focus();
   } else if (targetScreen === "guess") {
     if (state.strokePoints.length >= 2) {
@@ -691,6 +704,7 @@ function resumeGame() {
     }
     els.resultHeading.focus();
   } else if (targetScreen === "word") {
+    updateDrawerActionButtons();
     els.btnHoldWord.focus();
   } else if (targetScreen === "passDraw") {
     els.passDrawHeading.focus();
@@ -736,6 +750,9 @@ function beginRound() {
   state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
   state.wrongGuesses = [];
   state.redrawsUsed = 0;
+  state.wordChangesUsed = 0;
+  state.drawerRedrawsUsed = 0;
+  state.guesserHasSeenDrawing = false;
   state.isRedraw = false;
   const chosen = deck.nextWord(state.difficulty);
   state.currentWord = chosen.word;
@@ -746,7 +763,84 @@ function beginRound() {
   els.wordDifficulty.textContent = levelLabel;
   els.guessDifficulty.textContent = levelLabel;
   els.passDrawNote.textContent = "You are drawing this round.";
+  updateDrawerActionButtons();
   showScreen("passDraw", els.passDrawHeading);
+}
+
+function updateDrawerActionButtons() {
+  const changesLeft = Math.max(0, MAX_WORD_CHANGES - state.wordChangesUsed);
+  const wordChangeDisabled = changesLeft === 0 || state.guesserHasSeenDrawing;
+  let wordChangeLabel = `Change word (${changesLeft} left, -25%)`;
+  if (changesLeft > 0 && state.guesserHasSeenDrawing) {
+    wordChangeLabel = "Change word (word locked)";
+  }
+  els.btnChangeWordFromWord.textContent = wordChangeLabel;
+  els.btnChangeWordFromWord.disabled = wordChangeDisabled;
+  els.btnChangeWordFromDraw.textContent = wordChangeLabel;
+  els.btnChangeWordFromDraw.disabled = wordChangeDisabled;
+
+  const redrawsLeft = Math.max(0, MAX_DRAWER_REDRAWS - state.drawerRedrawsUsed);
+  els.btnDrawerRedraw.textContent = `Redraw (${redrawsLeft} left, -25%)`;
+  els.btnDrawerRedraw.disabled =
+    redrawsLeft === 0 || state.activeScreen !== "draw" || !state.strokeLocked;
+}
+
+function changeWord() {
+  if (
+    (state.activeScreen !== "word" && state.activeScreen !== "draw") ||
+    state.guesserHasSeenDrawing ||
+    state.wordChangesUsed >= MAX_WORD_CHANGES
+  ) {
+    return;
+  }
+
+  state.wordChangesUsed += 1;
+  state.strokePoints = [];
+  state.strokeLocked = false;
+  state.discardedOnPause = false;
+  state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
+  stopTimer();
+  drawCanvas.discardActiveStroke();
+  drawCanvas.clear();
+  drawCanvas.setEnabled(false);
+  els.btnFinishDraw.disabled = true;
+  updateTimerDisplay(DRAW_TIME_SECONDS);
+
+  const chosen = deck.nextWord(state.currentDifficulty);
+  state.currentWord = chosen.word;
+  state.currentDifficulty = chosen.difficulty;
+
+  const levelLabel = DIFFICULTY_META[state.currentDifficulty].label;
+  els.wordDifficulty.textContent = levelLabel;
+  els.guessDifficulty.textContent = levelLabel;
+
+  showScreen("word", els.btnHoldWord);
+  updateDrawerActionButtons();
+}
+
+function drawerRedraw() {
+  if (
+    state.activeScreen !== "draw" ||
+    !state.strokeLocked ||
+    state.drawerRedrawsUsed >= MAX_DRAWER_REDRAWS
+  ) {
+    return;
+  }
+
+  state.drawerRedrawsUsed += 1;
+  state.strokePoints = [];
+  state.strokeLocked = false;
+  state.discardedOnPause = false;
+  state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
+
+  drawCanvas.resize();
+  drawCanvas.clear();
+  drawCanvas.setEnabled(true);
+  els.btnFinishDraw.disabled = true;
+  setDrawStatus("Redraw: press and drag to draw. Lift to lock.", false);
+  startTimer(DRAW_TIME_SECONDS * 1000);
+  updateDrawerActionButtons();
+  els.drawHeading.focus();
 }
 
 function updateRedrawButton() {
@@ -772,6 +866,7 @@ function requestRedraw() {
   state.discardedOnPause = false;
   state.timerRemainingMs = DRAW_TIME_SECONDS * 1000;
   els.passDrawNote.textContent = "Redraw requested. Draw the same word again.";
+  updateDrawerActionButtons();
   showScreen("passDraw", els.passDrawHeading);
 }
 
@@ -783,6 +878,7 @@ function enterDrawScreen() {
   drawCanvas.clear();
   drawCanvas.setEnabled(true);
   els.btnFinishDraw.disabled = true;
+  updateDrawerActionButtons();
   setDrawStatus(
     state.isRedraw
       ? "Redraw: press and drag to draw. Lift to lock."
@@ -808,6 +904,8 @@ function renderWrongGuesses() {
 }
 
 function enterGuessScreen() {
+  state.guesserHasSeenDrawing = true;
+  updateDrawerActionButtons();
   const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
   showScreen("guess", isTouchDevice ? els.guessHeading : els.guessInput);
   els.guessInput.value = "";
@@ -841,12 +939,19 @@ function showResult(wasGuessed) {
   let outcomeLabel = "Not guessed";
   let pointsSummary = "0 points awarded";
 
+  const drawerPenaltyCount = state.wordChangesUsed + state.drawerRedrawsUsed;
+  const drawerPenaltyPct = drawerPenaltyCount * Math.round(DRAWER_PENALTY_STEP * 100);
+
   if (wasGuessed) {
     const attemptIndex = state.wrongGuesses.length;
     const baseGuesserPts = meta.guesserPoints[attemptIndex];
     const multiplier = 1 - REDRAW_PENALTY_STEP * state.redrawsUsed;
     const guesserPts = Math.max(1, Math.round(baseGuesserPts * multiplier));
-    const drawerPts = meta.drawerPoints[attemptIndex];
+
+    const baseDrawerPts = meta.drawerPoints[attemptIndex];
+    const drawerMultiplier = Math.max(0, 1 - DRAWER_PENALTY_STEP * drawerPenaltyCount);
+    const drawerPts = Math.max(1, Math.round(baseDrawerPts * drawerMultiplier));
+
     addPoints(guesser, guesserPts);
     addPoints(drawer, drawerPts);
 
@@ -858,14 +963,51 @@ function showResult(wasGuessed) {
   }
 
   if (state.redrawsUsed > 0) {
-    const penaltyPct = state.redrawsUsed * 25;
+    const penaltyPct = state.redrawsUsed * Math.round(REDRAW_PENALTY_STEP * 100);
     const redrawLabel = state.redrawsUsed === 1 ? "redraw" : "redraws";
-    els.resultRedrawNote.textContent = wasGuessed
-      ? `${state.redrawsUsed} ${redrawLabel} used: guesser points -${penaltyPct}%. Drawer points unchanged.`
-      : `${state.redrawsUsed} ${redrawLabel} used (-${penaltyPct}% guesser penalty).`;
+    if (wasGuessed) {
+      els.resultRedrawNote.textContent = drawerPenaltyCount === 0
+        ? `${state.redrawsUsed} ${redrawLabel} used: guesser points -${penaltyPct}%. Drawer points unchanged.`
+        : `${state.redrawsUsed} guesser ${redrawLabel} used: guesser points -${penaltyPct}%.`;
+    } else {
+      els.resultRedrawNote.textContent = `${state.redrawsUsed} guesser ${redrawLabel} used (-${penaltyPct}% guesser penalty).`;
+    }
     els.resultRedrawNote.hidden = false;
   } else {
     els.resultRedrawNote.hidden = true;
+  }
+
+  if (drawerPenaltyCount > 0) {
+    const parts = [];
+    if (state.wordChangesUsed > 0) {
+      parts.push(
+        state.wordChangesUsed === 1
+          ? "1 word change"
+          : `${state.wordChangesUsed} word changes`,
+      );
+    }
+    if (state.drawerRedrawsUsed > 0) {
+      parts.push(
+        state.drawerRedrawsUsed === 1
+          ? "1 drawer redraw"
+          : `${state.drawerRedrawsUsed} drawer redraws`,
+      );
+    }
+    const breakdown = parts.join(" and ");
+    if (wasGuessed) {
+      const attemptIndex = state.wrongGuesses.length;
+      const baseDrawerPts = meta.drawerPoints[attemptIndex];
+      const drawerMultiplier = Math.max(0, 1 - DRAWER_PENALTY_STEP * drawerPenaltyCount);
+      const hitFloor = Math.round(baseDrawerPts * drawerMultiplier) < 1;
+      els.resultDrawerPenalty.textContent = hitFloor
+        ? `Drawer penalty: ${breakdown} (-${drawerPenaltyPct}%, minimum 1 pt).`
+        : `Drawer penalty: ${breakdown} (-${drawerPenaltyPct}% drawer points).`;
+    } else {
+      els.resultDrawerPenalty.textContent = `Drawer penalty: ${breakdown} (-${drawerPenaltyPct}% drawer penalty).`;
+    }
+    els.resultDrawerPenalty.hidden = false;
+  } else {
+    els.resultDrawerPenalty.hidden = true;
   }
 
   state.completedRounds += 1;
@@ -1115,6 +1257,9 @@ function init() {
     showScreen("word", els.btnHoldWord);
   });
   els.btnGoDraw.addEventListener("click", enterDrawScreen);
+  els.btnChangeWordFromWord.addEventListener("click", changeWord);
+  els.btnChangeWordFromDraw.addEventListener("click", changeWord);
+  els.btnDrawerRedraw.addEventListener("click", drawerRedraw);
   els.btnFinishDraw.addEventListener("click", () => {
     showScreen("passGuess", els.passGuessHeading);
   });
