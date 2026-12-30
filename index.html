@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Draw With One Line</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4e89'/%3E%3Cpath d='M6 22 Q12 8 18 18 T26 10' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="site-header">
+      <div class="header-main">
+        <h1 class="site-title">Draw With One Line</h1>
+        <p id="round-meta" class="round-meta" hidden></p>
+      </div>
+      <div id="header-controls" class="header-controls" hidden>
+        <button type="button" id="btn-pause" class="btn btn-chip">Pause</button>
+        <button type="button" id="btn-finish-header" class="btn btn-chip">Finish</button>
+      </div>
+    </header>
+
+    <main id="game-main">
+      <!-- Screen 1: Home -->
+      <section id="screen-home" class="screen" aria-labelledby="home-heading">
+        <div class="stack">
+          <h2 id="home-heading" class="visually-hidden">New Game</h2>
+          <p class="rules-line">Draw a secret word in one unbroken line. Your friend gets three guesses.</p>
+
+          <form id="start-form" class="card stack" novalidate>
+            <div class="field">
+              <label for="player-a-input">Player 1</label>
+              <input id="player-a-input" name="playerA" type="text" maxlength="20" autocomplete="off" placeholder="Name" required>
+            </div>
+
+            <div class="field">
+              <label for="player-b-input">Player 2</label>
+              <input id="player-b-input" name="playerB" type="text" maxlength="20" autocomplete="off" placeholder="Name" required>
+            </div>
+
+            <fieldset class="field difficulty-group">
+              <legend>Difficulty</legend>
+              <div class="segmented" role="radiogroup" aria-label="Difficulty">
+                <label class="segment-option">
+                  <input type="radio" name="difficulty" value="all" checked>
+                  <span>Mixed</span>
+                </label>
+                <label class="segment-option">
+                  <input type="radio" name="difficulty" value="easy">
+                  <span>Easy</span>
+                </label>
+                <label class="segment-option">
+                  <input type="radio" name="difficulty" value="medium">
+                  <span>Medium</span>
+                </label>
+                <label class="segment-option">
+                  <input type="radio" name="difficulty" value="hard">
+                  <span>Hard</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <p id="start-error" class="inline-message error" role="alert" aria-live="polite" hidden></p>
+
+            <button type="submit" class="btn btn-primary btn-large">Start</button>
+          </form>
+
+          <section id="home-scoreboard-section" class="card stack-sm" aria-labelledby="home-score-heading" hidden>
+            <div class="row-between">
+              <h3 id="home-score-heading" class="section-heading">Scoreboard</h3>
+              <button type="button" class="btn btn-text" data-reset-scores>Reset</button>
+            </div>
+            <p class="inline-message reset-confirm" data-reset-confirm hidden>
+              Clear all saved scores?
+              <button type="button" class="btn btn-text danger" data-reset-confirm-yes>Clear</button>
+              <button type="button" class="btn btn-text" data-reset-confirm-no>Cancel</button>
+            </p>
+            <ol id="home-scoreboard" class="scoreboard"></ol>
+          </section>
+
+          <section id="gallery-section" class="card stack-sm" aria-labelledby="gallery-heading">
+            <div class="row-between">
+              <h3 id="gallery-heading" class="section-heading">Gallery</h3>
+              <button type="button" id="btn-clear-gallery" class="btn btn-text" hidden>Clear gallery</button>
+            </div>
+            <p id="gallery-clear-confirm" class="inline-message reset-confirm" hidden>
+              Clear all saved drawings?
+              <button type="button" id="btn-clear-gallery-yes" class="btn btn-text danger">Clear</button>
+              <button type="button" id="btn-clear-gallery-no" class="btn btn-text">Cancel</button>
+            </p>
+            <p id="gallery-empty" class="body-muted small-text">No drawings yet</p>
+            <div id="gallery-grid" class="gallery-grid" aria-live="polite" hidden></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- Screen 2: Pass to Drawer -->
+      <section id="screen-pass-draw" class="screen" aria-labelledby="pass-draw-heading" hidden>
+        <div class="card center-stack">
+          <p class="label-muted">Pass the device</p>
+          <h2 id="pass-draw-heading" class="display-heading" tabindex="-1">Give the device to <span data-drawer-name>Player 1</span></h2>
+          <p class="body-muted">You are drawing this round.</p>
+          <button type="button" id="btn-ready-draw" class="btn btn-primary btn-large">I am ready</button>
+        </div>
+      </section>
+
+      <!-- Screen 3: Word Screen (hold to reveal) -->
+      <section id="screen-word" class="screen" aria-labelledby="word-heading" hidden>
+        <div class="card center-stack">
+          <h2 id="word-heading" class="section-heading" tabindex="-1"><span data-drawer-name>Player 1</span>, your secret word</h2>
+          <p id="word-difficulty" class="meta-tag">Easy</p>
+
+          <div id="word-reveal-box" class="word-box" aria-live="off">
+            <span id="secret-word-text" class="secret-word">Hidden</span>
+          </div>
+
+          <button type="button" id="btn-hold-word" class="btn btn-secondary btn-large hold-btn">
+            Hold to reveal word
+          </button>
+
+          <p class="body-muted small-text">Release to hide it again. Works with touch, mouse, or Space.</p>
+
+          <button type="button" id="btn-go-draw" class="btn btn-primary btn-large">Start drawing</button>
+        </div>
+      </section>
+
+      <!-- Screen 4: Draw Screen -->
+      <section id="screen-draw" class="screen" aria-labelledby="draw-heading" hidden>
+        <div class="stack-sm">
+          <div class="draw-bar">
+            <h2 id="draw-heading" class="section-heading" tabindex="-1">Draw in one line</h2>
+            <div class="timer" aria-live="off">
+              <span class="visually-hidden">Time remaining: </span>
+              <span id="draw-timer">60</span>s
+            </div>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="draw-canvas" class="drawing-canvas" aria-label="One-line drawing canvas"></canvas>
+          </div>
+
+          <p id="draw-status" class="status-line" role="status" aria-live="polite">Press and drag to draw. Lift to lock.</p>
+
+          <div class="action-row">
+            <button type="button" id="btn-finish-draw" class="btn btn-primary btn-large" disabled><span>Pass to <span data-guesser-name>Player 2</span></span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 5: Pass to Guesser -->
+      <section id="screen-pass-guess" class="screen" aria-labelledby="pass-guess-heading" hidden>
+        <div class="card center-stack">
+          <p class="label-muted">Pass the device</p>
+          <h2 id="pass-guess-heading" class="display-heading" tabindex="-1">Give the device to <span data-guesser-name>Player 2</span></h2>
+          <p class="body-muted">Watch the replay, then guess the word.</p>
+          <button type="button" id="btn-ready-guess" class="btn btn-primary btn-large">Watch and guess</button>
+        </div>
+      </section>
+
+      <!-- Screen 6: Guess Screen -->
+      <section id="screen-guess" class="screen" aria-labelledby="guess-heading" hidden>
+        <div class="stack-sm">
+          <div class="draw-bar">
+            <h2 id="guess-heading" class="section-heading" tabindex="-1"><span data-guesser-name>Player 2</span>, guess the word</h2>
+            <span id="guess-difficulty" class="meta-tag">Easy</span>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="guess-canvas" class="drawing-canvas readonly" aria-label="Drawing replay"></canvas>
+          </div>
+
+          <div class="row-between replay-row">
+            <p id="guesses-left" class="status-line" aria-live="polite">Guesses left: 3</p>
+            <button type="button" id="btn-replay" class="btn btn-text">Replay</button>
+          </div>
+
+          <form id="guess-form" class="guess-form" novalidate>
+            <label for="guess-input" class="visually-hidden">Your guess</label>
+            <input id="guess-input" name="guess" type="text" maxlength="40" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Type your guess">
+            <button type="submit" id="btn-submit-guess" class="btn btn-primary">Guess</button>
+          </form>
+
+          <p id="guess-feedback" class="inline-message" role="status" aria-live="polite" hidden></p>
+          <ul id="wrong-guesses" class="wrong-guesses" aria-label="Previous wrong guesses" hidden></ul>
+        </div>
+      </section>
+
+      <!-- Screen 7: Result Screen -->
+      <section id="screen-result" class="screen" aria-labelledby="result-heading" hidden>
+        <div class="stack">
+          <div class="card stack-sm">
+            <p id="result-outcome" class="label-muted">Correct</p>
+            <h2 id="result-heading" class="word-reveal-heading" tabindex="-1">Word</h2>
+            <p id="result-points" class="points-summary">+0 points</p>
+            <div class="canvas-frame canvas-frame-small">
+              <canvas id="result-canvas" class="drawing-canvas readonly" aria-label="Final drawing"></canvas>
+            </div>
+          </div>
+
+          <section class="card stack-sm" aria-labelledby="result-score-heading">
+            <div class="row-between">
+              <h3 id="result-score-heading" class="section-heading">Scoreboard</h3>
+              <button type="button" class="btn btn-text" data-reset-scores>Reset</button>
+            </div>
+            <p class="inline-message reset-confirm" data-reset-confirm hidden>
+              Clear all saved scores?
+              <button type="button" class="btn btn-text danger" data-reset-confirm-yes>Clear</button>
+              <button type="button" class="btn btn-text" data-reset-confirm-no>Cancel</button>
+            </p>
+            <ol id="result-scoreboard" class="scoreboard"></ol>
+          </section>
+
+          <div class="result-actions">
+            <button type="button" id="btn-next-round" class="btn btn-primary btn-large">Next round (swap roles)</button>
+            <button type="button" id="btn-finish-result" class="btn btn-secondary">Finish game</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Screen -->
+      <section id="screen-pause" class="screen" aria-labelledby="pause-heading" hidden>
+        <div class="card center-stack">
+          <p class="label-muted">Paused</p>
+          <h2 id="pause-heading" class="display-heading" tabindex="-1">Game paused</h2>
+          <p id="pause-note" class="body-muted">The word and canvas are hidden.</p>
+          <div class="pause-actions">
+            <button type="button" id="btn-resume" class="btn btn-primary btn-large">Resume</button>
+            <button type="button" id="btn-finish-pause" class="btn btn-secondary btn-large">Finish game</button>
+          </div>
+          <p id="finish-confirm" class="inline-message reset-confirm finish-confirm" hidden>
+            Finish this game and show final scores?
+            <button type="button" id="btn-finish-confirm-yes" class="btn btn-text danger">Finish</button>
+            <button type="button" id="btn-finish-confirm-no" class="btn btn-text">Cancel</button>
+          </p>
+        </div>
+      </section>
+
+      <!-- Final Summary Screen -->
+      <section id="screen-summary" class="screen" aria-labelledby="summary-heading" hidden>
+        <div class="stack">
+          <div class="card stack-sm center-text">
+            <p class="label-muted">Final result</p>
+            <h2 id="summary-heading" class="display-heading" tabindex="-1">It is a draw</h2>
+            <p id="summary-rounds" class="body-muted">0 rounds completed</p>
+          </div>
+
+          <section class="card stack-sm" aria-labelledby="summary-score-heading">
+            <h3 id="summary-score-heading" class="section-heading">Final scores</h3>
+            <ol id="summary-scoreboard" class="scoreboard"></ol>
+          </section>
+
+          <button type="button" id="btn-summary-home" class="btn btn-primary btn-large">Home</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Gallery Viewer Modal -->
+  <div id="gallery-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-word" hidden>
+    <div class="modal-card stack-sm">
+      <div class="row-between">
+        <div class="modal-title-group">
+          <h2 id="modal-word" class="section-heading" tabindex="-1">Word</h2>
+          <p id="modal-counter" class="small-text body-muted">1 of 1</p>
+        </div>
+        <button type="button" id="btn-modal-close" class="btn btn-chip">Close</button>
+      </div>
+
+      <div class="canvas-frame modal-canvas-frame">
+        <canvas id="modal-canvas" class="drawing-canvas readonly" aria-label="Saved drawing replay"></canvas>
+        <p id="modal-empty-note" class="empty-canvas-note" hidden>No line drawn</p>
+      </div>
+
+      <p id="modal-meta" class="modal-meta"></p>
+
+      <div class="modal-nav">
+        <button type="button" id="btn-modal-prev" class="btn btn-secondary">Previous</button>
+        <button type="button" id="btn-modal-replay" class="btn btn-text">Replay</button>
+        <button type="button" id="btn-modal-next" class="btn btn-secondary">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
